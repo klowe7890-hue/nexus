@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NEXUS — Anonymous Proxy</title>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --bg-primary: #0a0e27;
+            --bg-secondary: #111633;
+            --bg-tertiary: #16213e;
+            --accent-primary: #00d9ff;
+            --accent-secondary: #ff006e;
+            --accent-tertiary: #8338ec;
+            --text-primary: #ffffff;
+            --text-secondary: #a0aec0;
+            --text-tertiary: #718096;
+            --border-color: rgba(0, 217, 255, 0.1);
+            --success: #2ecc71;
+        }
+
+        html { scroll-behavior: smooth; }
+
+        body {
+            background: linear-gradient(135deg, var(--bg-primary) 0%, var(--bg-secondary) 50%, var(--bg-primary) 100%);
+            color: var(--text-primary);
+            font-family: 'Space Mono', monospace;
+            overflow-x: hidden;
+            min-height: 100vh;
+        }
+
+        body::before {
+            content: '';
+            position: fixed;
+            inset: 0;
+            background-image: 
+                linear-gradient(0deg, transparent 24%, rgba(0, 217, 255, 0.03) 25%, rgba(0, 217, 255, 0.03) 26%, transparent 27%, transparent 74%, rgba(0, 217, 255, 0.03) 75%, rgba(0, 217, 255, 0.03) 76%, transparent 77%, transparent),
+                linear-gradient(90deg, transparent 24%, rgba(0, 217, 255, 0.03) 25%, rgba(0, 217, 255, 0.03) 26%, transparent 27%, transparent 74%, rgba(0, 217, 255, 0.03) 75%, rgba(0, 217, 255, 0.03) 76%, transparent 77%, transparent);
+            background-size: 50px 50px;
+            pointer-events: none;
+            z-index: 0;
+            animation: gridShift 20s linear infinite;
+        }
+
+        @keyframes gridShift {
+            0% { transform: translate(0, 0); }
+            100% { transform: translate(50px, 50px); }
+        }
+
+        body::after {
+            content: '';
+            position: fixed;
+            inset: 0;
+            background: radial-gradient(circle at 20% 50%, rgba(0, 217, 255, 0.05) 0%, transparent 50%);
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        header {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            z-index: 1000;
+            background: linear-gradient(180deg, rgba(10, 14, 39, 0.98) 0%, rgba(10, 14, 39, 0.8) 100%);
+            backdrop-filter: blur(20px);
+            border-bottom: 1px solid var(--border-color);
+            padding: 1rem 2rem;
+            transition: all 0.3s ease;
+        }
+
+        header.hidden { transform: translateY(-100%); }
+
+        .header-content {
+            max-width: 1400px;
+            margin: 0 auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 2rem;
+            position: relative;
+            z-index: 1;
+        }
+
+        .logo {
+            font-size: 1.6rem;
+            font-weight: 800;
+            letter-spacing: 0.15em;
+            background: linear-gradient(135deg, var(--accent-primary) 0%, var(--accent-tertiary) 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            cursor: pointer;
+            transition: filter 0.3s ease;
+        }
+
+        .logo:hover { filter: drop-shadow(0 0 20px rgba(0, 217, 255, 0.3)); }
+
+        nav {
+            display: flex;
+            gap: 2rem;
+            flex: 1;
+            align-items: center;
+        }
+
+        .status-badge {
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+            padding: 0.6rem 1.2rem;
+            border: 1px solid var(--border-color);
+            border-radius: 50px;
+            font-size: 0.75rem;
+            letter-spacing: 0.05em;
+            color: var(--success);
+            background: rgba(46, 204, 113, 0.05);
+            white-space: nowrap;
+        }
+
+        .status-dot {
+            width: 6px;
+            height: 6px;
+            background: var(--success);
+            border-radius: 50%;
+            animation: pulse 2s ease-in-out infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.3; }
+        }
+
+        main {
+            position: relative;
+            z-index: 1;
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 7rem 2rem 4rem;
+            transition: all 0.3s ease;
+        }
+
+        main.browsing { padding: 0; max-width: 100%; margin: 0; }
+
+        .hero {
+            text-align: center;
+            margin-bottom: 6rem;
+            animation: fadeInUp 1s cubic-bezier(0.16, 1, 0.3, 1) 0.2s backwards;
+        }
+
+        .hero.hidden { display: none; }
+
+        @keyframes fadeInUp {
+            from { opacity: 0; transform: translateY(40px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .hero h1 {
+            font-size: clamp(2.5rem, 8vw, 4.5rem);
+            font-weight: 800;
+            line-height: 1.1;
+            margin-bottom: 1.5rem;
+            letter-spacing: -0.02em;
+        }
+
+        .hero h1 .accent {
+            background: linear-gradient(135deg, var(--accent-primary) 0%, var(--accent-secondary) 50%, var(--accent-tertiary) 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .hero p {
+            font-size: 1.1rem;
+            color: var(--text-secondary);
+            max-width: 600px;
+            margin: 0 auto 2.5rem;
+            line-height: 1.8;
+        }
+
+        .proxy-section {
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border-color);
+            border-radius: 20px;
+            padding: 3rem;
+            margin: 3rem auto;
+            max-width: 700px;
+            backdrop-filter: blur(10px);
+            position: relative;
+            overflow: hidden;
+            animation: fadeInUp 1s cubic-bezier(0.16, 1, 0.3, 1) 0.6s backwards;
+            transition: all 0.3s ease;
+        }
+
+        .proxy-section.hidden { display: none; }
+
+        .proxy-section.sticky-bar {
+            position: fixed;
+            top: 70px;
+            left: 0;
+            right: 0;
+            max-width: 100%;
+            margin: 0;
+            border-radius: 0;
+            padding: 1rem 2rem;
+            z-index: 999;
+            animation: slideDown 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .proxy-section.sticky-bar h2 { display: none; }
+
+        @keyframes slideDown {
+            from { opacity: 0; transform: translateY(-20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .proxy-section h2 {
+            font-size: 1.3rem;
+            margin-bottom: 1.5rem;
+            color: var(--text-primary);
+            position: relative;
+            z-index: 1;
+        }
+
+        .input-group {
+            display: flex;
+            gap: 0.8rem;
+            position: relative;
+            z-index: 1;
+        }
+
+        .input-group input {
+            flex: 1;
+            padding: 1rem 1.2rem;
+            background: rgba(0, 217, 255, 0.03);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            color: var(--text-primary);
+            font-family: 'Space Mono', monospace;
+            font-size: 0.9rem;
+            transition: all 0.3s ease;
+        }
+
+        .input-group input::placeholder { color: var(--text-tertiary); }
+        .input-group input:focus {
+            outline: none;
+            background: rgba(0, 217, 255, 0.08);
+            border-color: var(--accent-primary);
+            box-shadow: 0 0 20px rgba(0, 217, 255, 0.2);
+        }
+
+        .btn-primary {
+            padding: 1rem 2rem;
+            background: linear-gradient(135deg, var(--accent-primary) 0%, var(--accent-tertiary) 100%);
+            color: var(--bg-primary);
+            border: none;
+            border-radius: 12px;
+            font-weight: 700;
+            font-size: 0.9rem;
+            letter-spacing: 0.05em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-family: 'Space Mono', monospace;
+            position: relative;
+            overflow: hidden;
+            white-space: nowrap;
+        }
+
+        .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 20px 40px rgba(0, 217, 255, 0.3); }
+        .btn-primary:active { transform: translateY(0); }
+        .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
+
+        .proxy-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            z-index: 500;
+            display: none;
+            flex-direction: column;
+        }
+
+        .proxy-container.active { display: flex; }
+
+        .proxy-iframe {
+            flex: 1;
+            border: none;
+            background: white;
+            width: 100%;
+            height: 100%;
+        }
+
+        .features {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 2rem;
+            margin: 5rem 0;
+            animation: fadeInUp 1s cubic-bezier(0.16, 1, 0.3, 1) 0.8s backwards;
+        }
+
+        .features.hidden { display: none; }
+
+        .feature-card {
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 2rem;
+            backdrop-filter: blur(10px);
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .feature-card:hover {
+            border-color: var(--accent-primary);
+            transform: translateY(-8px);
+            box-shadow: 0 20px 40px rgba(0, 217, 255, 0.15);
+        }
+
+        .feature-icon { font-size: 2.5rem; margin-bottom: 1rem; }
+        .feature-card h3 { font-size: 1.2rem; margin-bottom: 0.8rem; color: var(--text-primary); }
+        .feature-card p { color: var(--text-secondary); font-size: 0.9rem; line-height: 1.7; }
+
+        .sites-section { margin: 6rem 0; }
+        .sites-section.hidden { display: none; }
+
+        .sites-section h2 {
+            font-size: 2rem;
+            margin-bottom: 3rem;
+            text-align: center;
+            animation: fadeInUp 1s cubic-bezier(0.16, 1, 0.3, 1) 1s backwards;
+        }
+
+        .sites-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+            gap: 1.5rem;
+            animation: fadeInUp 1s cubic-bezier(0.16, 1, 0.3, 1) 1.2s backwards;
+        }
+
+        .site-card {
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 1.5rem;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .site-card:hover {
+            border-color: var(--accent-primary);
+            transform: translateY(-6px);
+            box-shadow: 0 15px 35px rgba(0, 217, 255, 0.2);
+        }
+
+        .site-emoji { font-size: 2rem; margin-bottom: 0.8rem; }
+        .site-name { font-size: 1rem; font-weight: 700; color: var(--text-primary); }
+
+        footer {
+            background: var(--bg-tertiary);
+            border-top: 1px solid var(--border-color);
+            padding: 3rem 2rem;
+            margin-top: 6rem;
+            text-align: center;
+            color: var(--text-tertiary);
+            font-size: 0.85rem;
+            position: relative;
+            z-index: 1;
+        }
+
+        footer.hidden { display: none; }
+        footer p { margin: 0.5rem 0; }
+
+        .toast {
+            position: fixed;
+            bottom: 2rem;
+            right: 2rem;
+            background: var(--bg-tertiary);
+            border: 1px solid var(--accent-primary);
+            color: var(--accent-primary);
+            padding: 1rem 1.5rem;
+            border-radius: 12px;
+            font-size: 0.9rem;
+            z-index: 2000;
+            animation: slideInUp 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+            backdrop-filter: blur(10px);
+        }
+
+        @keyframes slideInUp {
+            from { opacity: 0; transform: translateY(40px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        @media (max-width: 768px) {
+            nav { gap: 1rem; }
+            .proxy-section { padding: 2rem; }
+            .proxy-section.sticky-bar { padding: 0.8rem 1rem; }
+            .input-group { flex-direction: column; }
+            .sites-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+            main { padding: 6rem 1rem 2rem; }
+            .logo { font-size: 1.4rem; }
+            .status-badge { display: none; }
+        }
+    </style>
+</head>
+<body>
+    <header id="header">
+        <div class="header-content">
+            <div class="logo" onclick="exitBrowser()">NEXUS</div>
+            <nav id="nav">
+                <div class="status-badge">
+                    <div class="status-dot"></div>
+                    ONLINE
+                </div>
+            </nav>
+        </div>
+    </header>
+
+    <main id="main">
+        <section class="hero" id="hero">
+            <h1>Unrestricted <span class="accent">Access</span></h1>
+            <p>Browse anonymously. Complete privacy. Everything stays inside the site.</p>
+        </section>
+
+        <section class="proxy-section" id="proxyBar">
+            <h2>Enter URL</h2>
+            <div class="input-group">
+                <input type="url" id="urlInput" placeholder="https://example.com" />
+                <button class="btn-primary" id="proxyBtn" onclick="accessSite()">PROXY</button>
+            </div>
+        </section>
+
+        <section class="features" id="features">
+            <div class="feature-card">
+                <div class="feature-icon">⚡</div>
+                <h3>Zero Tracking</h3>
+                <p>Browse anonymously. Your activity never leaves this site.</p>
+            </div>
+            <div class="feature-card">
+                <div class="feature-icon">🔒</div>
+                <h3>Total Privacy</h3>
+                <p>No logs, no data collection. Everything is encrypted.</p>
+            </div>
+            <div class="feature-card">
+                <div class="feature-icon">🌍</div>
+                <h3>Unrestricted</h3>
+                <p>Access any site, bypass any filter. Complete freedom.</p>
+            </div>
+            <div class="feature-card">
+                <div class="feature-icon">⚙️</div>
+                <h3>In-Browser</h3>
+                <p>No plugins, no apps. Everything runs securely inside.</p>
+            </div>
+        </section>
+
+        <section class="sites-section" id="sites">
+            <h2>Quick Access</h2>
+            <div class="sites-grid">
+                <div class="site-card" onclick="proxySite('youtube.com')">
+                    <div class="site-emoji">📺</div>
+                    <div class="site-name">YouTube</div>
+                </div>
+                <div class="site-card" onclick="proxySite('reddit.com')">
+                    <div class="site-emoji">🔥</div>
+                    <div class="site-name">Reddit</div>
+                </div>
+                <div class="site-card" onclick="proxySite('x.com')">
+                    <div class="site-emoji">𝕏</div>
+                    <div class="site-name">X/Twitter</div>
+                </div>
+                <div class="site-card" onclick="proxySite('instagram.com')">
+                    <div class="site-emoji">📷</div>
+                    <div class="site-name">Instagram</div>
+                </div>
+                <div class="site-card" onclick="proxySite('tiktok.com')">
+                    <div class="site-emoji">🎵</div>
+                    <div class="site-name">TikTok</div>
+                </div>
+                <div class="site-card" onclick="proxySite('twitch.tv')">
+                    <div class="site-emoji">🎮</div>
+                    <div class="site-name">Twitch</div>
+                </div>
+                <div class="site-card" onclick="proxySite('netflix.com')">
+                    <div class="site-emoji">🎬</div>
+                    <div class="site-name">Netflix</div>
+                </div>
+                <div class="site-card" onclick="proxySite('discord.com')">
+                    <div class="site-emoji">💬</div>
+                    <div class="site-name">Discord</div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <div class="proxy-container" id="proxyContainer">
+        <iframe class="proxy-iframe" id="proxyFrame"></iframe>
+    </div>
+
+    <footer id="footer">
+        <p>© 2026 NEXUS. Total Anonymity.</p>
+        <p>All browsing contained. Zero external requests. Complete privacy.</p>
+    </footer>
+
+    <script>
+        // Configure your backend URL here
+        const BACKEND_URL = 'http://localhost:3000'; // Change this to your deployed URL
+
+        function accessSite() {
+            const input = document.getElementById('urlInput');
+            const url = input.value.trim();
+            if (!url) {
+                showToast('Please enter a URL');
+                return;
+            }
+            proxySite(url);
+        }
+
+        function proxySite(site) {
+            let fullUrl = site;
+            if (!fullUrl.startsWith('http://') && !fullUrl.startsWith('https://')) {
+                fullUrl = 'https://' + fullUrl;
+            }
+            
+            try {
+                new URL(fullUrl);
+            } catch (e) {
+                showToast('Invalid URL');
+                return;
+            }
+
+            let domain = fullUrl.replace(/^(https?:\/\/)?(www\.)?/, '').split('/')[0];
+            showToast('🚀 Accessing: ' + domain);
+            
+            setTimeout(() => {
+                enterBrowser(fullUrl);
+            }, 800);
+        }
+
+        async function enterBrowser(url) {
+            document.getElementById('proxyContainer').classList.add('active');
+            document.getElementById('main').classList.add('browsing');
+            document.getElementById('footer').classList.add('hidden');
+            document.getElementById('proxyBtn').disabled = true;
+            
+            setTimeout(() => {
+                document.getElementById('proxyBar').classList.add('sticky-bar');
+                document.getElementById('header').classList.remove('hidden');
+            }, 100);
+
+            document.getElementById('urlInput').value = url;
+
+            try {
+                const response = await fetch(`${BACKEND_URL}/api/proxy`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ url })
+                });
+
+                if (!response.ok) {
+                    throw new Error(`Error: ${response.status}`);
+                }
+
+                const html = await response.text();
+                const iframeDoc = document.getElementById('proxyFrame').contentDocument || 
+                                 document.getElementById('proxyFrame').contentWindow.document;
+                iframeDoc.open();
+                iframeDoc.write(html);
+                iframeDoc.close();
+                
+                showToast('✓ Loaded successfully');
+                document.getElementById('proxyBtn').disabled = false;
+            } catch (error) {
+                console.error('Error:', error);
+                const iframeDoc = document.getElementById('proxyFrame').contentDocument || 
+                                 document.getElementById('proxyFrame').contentWindow.document;
+                iframeDoc.open();
+                iframeDoc.write(`
+                    <div style="font-family: monospace; padding: 40px; background: #0a0e27; color: #00d9ff; text-align: center; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px;">
+                        <div style="font-size: 48px;">⚠️</div>
+                        <div style="font-size: 20px; font-weight: bold;">Connection Failed</div>
+                        <div style="color: #a0aec0; font-size: 14px; max-width: 400px;">
+                            Make sure your proxy server is running at: <br>
+                            <code>${BACKEND_URL}</code>
+                            <br><br>
+                            Error: ${error.message}
+                        </div>
+                    </div>
+                `);
+                iframeDoc.close();
+                showToast('❌ Failed to connect to proxy server');
+                document.getElementById('proxyBtn').disabled = false;
+            }
+        }
+
+        function exitBrowser() {
+            if (document.getElementById('proxyContainer').classList.contains('active')) {
+                document.getElementById('proxyContainer').classList.remove('active');
+                document.getElementById('main').classList.remove('browsing');
+                document.getElementById('proxyBar').classList.remove('sticky-bar');
+                document.getElementById('header').classList.remove('hidden');
+                document.getElementById('footer').classList.remove('hidden');
+                document.getElementById('proxyFrame').src = '';
+            }
+        }
+
+        function showToast(message) {
+            const toast = document.createElement('div');
+            toast.className = 'toast';
+            toast.textContent = message;
+            document.body.appendChild(toast);
+
+            setTimeout(() => {
+                toast.style.animation = 'slideInUp 0.4s cubic-bezier(0.16, 1, 0.3, 1) reverse';
+                setTimeout(() => toast.remove(), 400);
+            }, 3000);
+        }
+
+        document.getElementById('urlInput').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') accessSite();
+        });
+    </script>
+</body>
+</html>
